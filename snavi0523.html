@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0e1c2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="食マップ">
+<title>食マップ – 日本橋富沢町エリア</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Shippori+Mincho+B1:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0e1c2b;--navy2:#162438;
+  --cream:#f6f2eb;--warm:#ede8df;
+  --amber:#d4732a;--gold:#c49030;
+  --text:#1a0e06;--muted:#8a7a6a;
+  --border:rgba(160,140,110,.22);
+  --white:#fff;--r:14px;--rs:10px;--panel:370px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%}
+body{font-family:'Noto Sans JP',sans-serif;background:var(--cream);color:var(--text);display:flex;flex-direction:column;height:100%;overflow:hidden}
+
+/* ══ LOGIN SCREEN ═══════════════════════════════════════════════════════ */
+#loginScreen{
+  position:fixed;inset:0;background:var(--navy);z-index:9999;
+  display:flex;align-items:center;justify-content:center;
+}
+#loginScreen.hidden{display:none}
+.login-box{
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+  border-radius:20px;padding:36px 28px;width:300px;text-align:center;
+}
+.login-logo{font-family:'Shippori Mincho B1',serif;font-size:28px;
+  background:linear-gradient(135deg,#f0c060,#e89040);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:6px}
+.login-sub{font-size:11px;color:rgba(255,255,255,.4);margin-bottom:28px}
+.pin-dots{display:flex;justify-content:center;gap:10px;margin-bottom:20px}
+.pin-dot{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.15);border:2px solid rgba(255,255,255,.3);transition:all .15s}
+.pin-dot.filled{background:var(--gold);border-color:var(--gold)}
+.pin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.pin-key{
+  padding:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);
+  border-radius:12px;color:#fff;font-size:18px;font-family:inherit;cursor:pointer;
+  transition:all .12s;user-select:none;
+}
+.pin-key:active{background:rgba(255,255,255,.22);transform:scale(.94)}
+.pin-key.del{font-size:14px}
+.login-msg{font-size:12px;color:rgba(255,255,255,.5);min-height:18px}
+.login-msg.err{color:#fca5a5}
+.login-msg.ok{color:#6ee7b7}
+.login-setup-hint{font-size:11px;color:rgba(255,255,255,.3);margin-top:10px}
+
+/* ══ HEADER ═════════════════════════════════════════════════════════════ */
+#hdr{background:var(--navy);padding:10px 18px;display:flex;align-items:center;gap:12px;flex-shrink:0;z-index:300;border-bottom:1px solid rgba(255,255,255,.06)}
+#hdr h1{font-family:'Shippori Mincho B1',serif;font-size:18px;background:linear-gradient(135deg,#f0c060,#e89040);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.06em;white-space:nowrap}
+#hdr-sub{font-size:11px;color:rgba(255,255,255,.35);white-space:nowrap}
+#hdr-count{font-size:11px;color:rgba(255,255,255,.35);margin-left:auto;white-space:nowrap}
+
+/* ══ LAYOUT ══════════════════════════════════════════════════════════════ */
+#layout{flex:1;display:flex;overflow:hidden;position:relative}
+#map-pane{flex:1;position:relative;min-width:0}
+#map{width:100%;height:100%}
+#map-fab{position:absolute;bottom:18px;right:16px;width:50px;height:50px;background:var(--amber);color:#fff;border:none;border-radius:50%;font-size:22px;cursor:pointer;z-index:500;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 14px rgba(212,115,42,.5);transition:transform .15s}
+#map-fab:active{transform:scale(.9)}
+#panel{width:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--cream)}
+#dtabs{display:none;background:var(--navy2);border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0}
+#dtabs button{background:none;border:none;color:rgba(255,255,255,.4);padding:10px 16px;font-family:inherit;font-size:12px;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+#dtabs button.on{color:var(--gold);border-bottom-color:var(--gold)}
+.tab{display:none;height:100%;flex-direction:column;overflow:hidden}
+.tab.on{display:flex}
+
+@media(min-width:768px){
+  body{overflow:hidden}
+  #layout{flex-direction:row}
+  #map-pane{display:block!important}
+  #panel{width:var(--panel);flex-shrink:0;border-left:1px solid var(--border)}
+  #dtabs{display:flex}
+  #bnav{display:none!important}
+  #tab-map{display:none!important}
+  #tab-add{display:flex!important}
+}
+
+/* ══ SHARED SECTIONS ══════════════════════════════════════════════════════ */
+.scroll-area{flex:1;overflow-y:auto;padding:12px 12px 28px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.sec{background:var(--white);border-radius:var(--r);padding:12px;border:1px solid var(--border)}
+.sec-lbl{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+
+/* ══ PHOTO GRID ═══════════════════════════════════════════════════════════ */
+.photo-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pslot{aspect-ratio:1;border:2px dashed var(--border);border-radius:var(--rs);background:var(--warm);position:relative;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pslot:hover{border-color:var(--amber)}
+.pslot input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.pslot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:calc(var(--rs) - 2px);display:none}
+.pslot.has img{display:block}
+.pslot.has .slot-hint{display:none}
+.pslot .rm-btn{position:absolute;top:4px;right:4px;width:22px;height:22px;background:rgba(10,20,30,.7);border:none;border-radius:50%;color:#fff;font-size:13px;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:2;line-height:1}
+.pslot.has .rm-btn{display:flex}
+.slot-hint{text-align:center;color:var(--muted);pointer-events:none;padding:6px}
+.slot-hint .si{font-size:22px;margin-bottom:2px}
+.slot-hint p{font-size:10px}
+.pslot .exif-badge{position:absolute;bottom:4px;left:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;font-size:9px;padding:2px 4px;border-radius:4px;text-align:center;display:none;line-height:1.4;pointer-events:none;white-space:pre-line}
+.pslot.has-exif .exif-badge{display:block}
+.pslot .scan-overlay{position:absolute;inset:0;background:rgba(14,28,43,.5);display:none;align-items:center;justify-content:center;flex-direction:column;gap:4px;color:#fff;font-size:11px;z-index:3}
+.pslot.scanning .scan-overlay{display:flex}
+
+/* ══ LOCATION PICKER MAP ══════════════════════════════════════════════════ */
+#pickerMap{height:190px;border-radius:var(--rs);overflow:hidden;border:1px solid var(--border);margin-bottom:8px}
+.picker-btns{display:flex;gap:6px;margin-bottom:8px}
+.picker-btn{flex:1;padding:7px 6px;border:1.5px solid var(--border);border-radius:8px;background:var(--white);font-family:inherit;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px}
+.picker-btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.picker-btn:disabled{opacity:.5}
+.loc-src{display:none;align-items:center;gap:5px;margin-bottom:6px;padding:5px 9px;border-radius:8px;font-size:11px;font-weight:500}
+.loc-src.photo{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+.loc-src.gps{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+.loc-src.manual{background:#fef3c7;color:#78350f;border:1px solid #fcd34d}
+.loc-src.on{display:inline-flex}
+.ir{display:flex;gap:8px;font-size:12px;margin-bottom:4px;align-items:flex-start}
+.ik{color:var(--muted);min-width:38px;font-size:11px;margin-top:1px;flex-shrink:0}
+.iv{flex:1;line-height:1.5;font-size:12px}
+
+/* ══ SHOP NAME ════════════════════════════════════════════════════════════ */
+.shop-input{width:100%;padding:8px 11px;border:1.5px solid var(--border);border-radius:var(--rs);font-family:inherit;font-size:13px;background:var(--warm);color:var(--text);outline:none}
+.shop-input:focus{border-color:var(--amber)}
+.nearby-list{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.nearby-item{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--white);font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .12s}
+.nearby-item:active{background:var(--warm)}
+.nearby-item .ni-name{flex:1;font-weight:500}
+.nearby-item .ni-dist{font-size:10px;color:var(--muted)}
+.nearby-item .ni-type{font-size:10px;color:var(--muted)}
+.nearby-search-btn{margin-top:7px;display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--white);font-family:inherit;font-size:12px;cursor:pointer}
+.nearby-msg{font-size:11px;color:var(--muted);margin-top:6px;text-align:center}
+
+/* ══ PILLS & STARS ════════════════════════════════════════════════════════ */
+.pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.pill{padding:5px 11px;border-radius:14px;border:1.5px solid var(--border);background:var(--white);font-family:inherit;font-size:12px;cursor:pointer;color:var(--text);transition:all .13s}
+.pill.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.pill.meal.on{background:var(--amber);border-color:var(--amber);color:#fff}
+.stars-wrap{display:flex;align-items:center;gap:8px}
+.star-row{display:flex;gap:1px}
+.star{font-size:27px;cursor:pointer;color:#d0c8bc;line-height:1;user-select:none}
+.star-val{font-size:17px;font-weight:700;color:var(--amber);min-width:28px}
+.star-hint{font-size:10px;color:var(--muted);margin-top:4px}
+
+/* ══ MEMO & VOICE ═════════════════════════════════════════════════════════ */
+.memo-ta{width:100%;min-height:70px;padding:8px 11px;border:1.5px solid var(--border);border-radius:var(--rs);font-family:inherit;font-size:13px;background:var(--warm);color:var(--text);resize:none;outline:none}
+.memo-ta:focus{border-color:var(--amber)}
+.voice-btn{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:6px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--white);font-family:inherit;font-size:12px;cursor:pointer}
+.voice-btn.rec{background:#fee2e2;border-color:#ef4444;color:#dc2626}
+#voice-interim{font-size:11px;color:var(--muted);font-style:italic;margin-top:4px;min-height:16px;line-height:1.4}
+
+/* ══ SUBMIT ═══════════════════════════════════════════════════════════════ */
+.sub-btn{width:100%;padding:13px;background:var(--amber);color:#fff;border:none;border-radius:var(--r);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.03em;transition:opacity .2s}
+.sub-btn:disabled{opacity:.5}
+.sub-btn:active{opacity:.85}
+
+/* ══ EDIT BANNER ══════════════════════════════════════════════════════════ */
+#edit-banner{display:none;background:#fff8e1;border-bottom:2px solid #f0c060;padding:7px 12px;font-size:12px;color:#7c5a00;align-items:center;gap:8px;flex-shrink:0}
+#edit-banner.on{display:flex}
+#edit-banner strong{flex:1}
+#cancel-edit-btn{background:none;border:1.5px solid #c49030;color:#7c5a00;padding:4px 10px;border-radius:8px;font-family:inherit;font-size:11px;cursor:pointer}
+
+/* ══ RANKING ══════════════════════════════════════════════════════════════ */
+.rank-hd{background:var(--navy);padding:10px 14px;flex-shrink:0}
+.rank-hd-t{font-family:'Shippori Mincho B1',serif;font-size:16px;color:var(--gold)}
+.filters{display:flex;gap:5px;overflow-x:auto;padding:8px 12px;background:var(--cream);border-bottom:1px solid var(--border);flex-shrink:0;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.fc{padding:4px 10px;border-radius:12px;border:1.5px solid var(--border);background:var(--white);font-family:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.fc.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.rank-list{flex:1;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:7px}
+.ri{background:var(--white);border-radius:var(--r);padding:10px;display:flex;align-items:center;gap:10px;border:1px solid var(--border);cursor:pointer}
+.ri:active{opacity:.75}
+.rn{font-family:'Shippori Mincho B1',serif;font-size:22px;color:var(--muted);min-width:26px;text-align:center}
+.ri:nth-child(1) .rn{color:#c49030}
+.ri:nth-child(2) .rn{color:#9ca3af}
+.ri:nth-child(3) .rn{color:#cd7c3a}
+.rp{width:48px;height:48px;border-radius:8px;background:var(--warm);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:20px;overflow:hidden}
+.rp img{width:100%;height:100%;object-fit:cover}
+.ri-info{flex:1;min-width:0}
+.ri-name{font-size:13px;font-weight:700;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri-sub{font-size:11px;color:var(--muted);margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri-meta{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri-stars{font-size:11px;color:var(--gold)}
+
+/* ══ SHARE ════════════════════════════════════════════════════════════════ */
+.sh-title{font-family:'Shippori Mincho B1',serif;font-size:17px;color:var(--navy);padding:2px 0 5px}
+.stats-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat-b{background:var(--white);border:1px solid var(--border);border-radius:var(--r);padding:12px;text-align:center}
+.stat-n{font-family:'Shippori Mincho B1',serif;font-size:28px;color:var(--amber);line-height:1}
+.stat-l{font-size:10px;color:var(--muted);margin-top:3px}
+.sh-card{background:var(--white);border:1px solid var(--border);border-radius:var(--r);padding:12px}
+.sh-card h3{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;letter-spacing:.05em}
+.sh-btn{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--rs);background:var(--warm);font-family:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;margin-bottom:6px;text-align:left;color:var(--text)}
+.sh-btn:last-child{margin-bottom:0}
+.sh-btn.red{color:#dc2626;background:#fef2f2;border-color:#fca5a5}
+
+/* ══ BOTTOM NAV ═══════════════════════════════════════════════════════════ */
+#bnav{display:flex;background:var(--navy);flex-shrink:0;border-top:1px solid rgba(255,255,255,.07)}
+#bnav button{flex:1;background:none;border:none;color:rgba(255,255,255,.32);padding:8px 4px 7px;font-family:inherit;font-size:9px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;transition:color .15s}
+#bnav button .ni{font-size:20px}
+#bnav button.on{color:var(--gold)}
+
+/* ══ MODAL ════════════════════════════════════════════════════════════════ */
+#modal{display:none;position:fixed;inset:0;background:rgba(8,16,24,.6);z-index:1000;align-items:flex-end;justify-content:center}
+#modal.on{display:flex}
+#msheet{background:var(--white);border-radius:var(--r) var(--r) 0 0;width:100%;max-width:520px;max-height:88vh;overflow-y:auto}
+.mhandle{width:36px;height:3px;background:var(--border);border-radius:2px;margin:10px auto}
+.mcont{padding:8px 16px 30px}
+.m-gallery{display:grid;gap:6px;margin-bottom:12px}
+.m-gallery.n1{grid-template-columns:1fr}
+.m-gallery.n2,.m-gallery.n3,.m-gallery.n4{grid-template-columns:1fr 1fr}
+.m-gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--rs)}
+.m-gallery.n1 img{aspect-ratio:16/9}
+.m-no-photo{height:100px;background:var(--warm);border-radius:var(--rs);display:flex;align-items:center;justify-content:center;font-size:38px;margin-bottom:12px}
+.mbadges{display:flex;gap:5px;margin-bottom:7px;flex-wrap:wrap}
+.badge{padding:3px 9px;border-radius:9px;font-size:10px;font-weight:700;background:var(--warm);color:var(--muted)}
+.badge.m{background:#fff3e0;color:#b45309}
+.badge.g{background:#eff6ff;color:#1d4ed8}
+.mstars{font-size:19px;color:var(--gold);margin-bottom:6px}
+.mrow{font-size:12px;color:var(--muted);margin-bottom:3px}
+.mshop{font-size:15px;font-weight:700;color:var(--text);margin-bottom:5px}
+.mmemo{background:var(--warm);border-radius:var(--rs);padding:9px 11px;font-size:13px;line-height:1.6;margin-top:8px}
+.edit-btn{width:100%;padding:10px;margin-top:8px;border:1.5px solid var(--navy);background:#eef2f7;color:var(--navy);border-radius:var(--rs);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.del-btn{width:100%;padding:9px;margin-top:6px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;border-radius:var(--rs);font-family:inherit;font-size:12px;cursor:pointer}
+
+/* ══ MISC ═════════════════════════════════════════════════════════════════ */
+#toast{position:fixed;bottom:68px;left:50%;transform:translateX(-50%) translateY(6px);background:var(--navy);color:#fff;padding:7px 16px;border-radius:14px;font-size:12px;opacity:0;transition:all .25s;z-index:2000;white-space:nowrap;pointer-events:none}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(min-width:768px){#toast{bottom:20px}}
+.spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty{text-align:center;padding:34px 16px;color:var(--muted)}
+.empty .ei{font-size:38px;margin-bottom:10px}
+.empty p{font-size:13px;line-height:1.6}
+@keyframes recpulse{0%,100%{opacity:1}50%{opacity:.5}}
+@media(min-width:768px){.scroll-area::-webkit-scrollbar{width:4px}.scroll-area::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}}
+</style>
+</head>
+<body>
+
+<!-- ══ LOGIN ════════════════════════════════════════════════════════════ -->
+<div id="loginScreen">
+  <div class="login-box">
+    <div class="login-logo">🍽 食マップ</div>
+    <div class="login-sub">日本橋富沢町エリア</div>
+    <div class="pin-dots">
+      <div class="pin-dot" id="d0"></div>
+      <div class="pin-dot" id="d1"></div>
+      <div class="pin-dot" id="d2"></div>
+      <div class="pin-dot" id="d3"></div>
+    </div>
+    <div class="pin-grid" id="pinGrid"></div>
+    <div class="login-msg" id="loginMsg"></div>
+    <div class="login-setup-hint" id="loginHint"></div>
+  </div>
+</div>
+
+<!-- ══ HEADER ════════════════════════════════════════════════════════════ -->
+<header id="hdr">
+  <h1>🍽 食マップ</h1>
+  <span id="hdr-sub">日本橋富沢町エリア</span>
+  <span id="hdr-count">0件</span>
+</header>
+
+<!-- ══ LAYOUT ════════════════════════════════════════════════════════════ -->
+<div id="layout">
+
+  <div id="map-pane">
+    <div id="map"></div>
+    <button id="map-fab" onclick="goTab('add')" title="新規追加">＋</button>
+  </div>
+
+  <div id="panel">
+    <div id="dtabs">
+      <button class="on" onclick="dTab('add',this)">➕ 追加</button>
+      <button onclick="dTab('rank',this)">🏆 ランキング</button>
+      <button onclick="dTab('share',this)">📤 共有</button>
+    </div>
+
+    <!-- ── ADD ─────────────────────────────────────────────────────── -->
+    <section id="tab-add" class="tab on">
+      <div id="edit-banner">
+        <strong>✏️ 編集モード</strong>
+        <button id="cancel-edit-btn" onclick="cancelEdit()">キャンセル</button>
+      </div>
+      <div class="scroll-area">
+
+        <!-- PHOTOS -->
+        <div class="sec">
+          <div class="sec-lbl">📸 写真（最大4枚）</div>
+          <div class="photo-grid" id="photoGrid"></div>
+        </div>
+
+        <!-- LOCATION PICKER -->
+        <div class="sec">
+          <div class="sec-lbl">📍 場所を選択</div>
+          <div id="pickerMap"></div>
+          <div class="loc-src" id="locSrc"></div>
+          <div class="ir"><span class="ik">日付</span><span class="iv" id="dateV">—</span></div>
+          <div class="ir"><span class="ik">住所</span><span class="iv" id="addrV">地図のピンを移動してください</span></div>
+          <div class="picker-btns">
+            <button class="picker-btn primary" id="gpsBtn" onclick="centerToGPS()">📍 現在地</button>
+            <button class="picker-btn" onclick="centerToHome()">🏠 富沢町基点</button>
+          </div>
+          <div style="font-size:10px;color:var(--muted);text-align:center">ピンをドラッグ or マップをタップして場所を指定</div>
+        </div>
+
+        <!-- SHOP NAME -->
+        <div class="sec">
+          <div class="sec-lbl">🏪 お店の名前</div>
+          <input type="text" class="shop-input" id="shopNameInput" placeholder="お店の名前を入力…" autocomplete="off">
+          <button class="nearby-search-btn" id="nearbyBtn" onclick="searchNearby()">🔍 近くのお店を検索</button>
+          <div id="nearbyList"></div>
+        </div>
+
+        <!-- CATEGORY -->
+        <div class="sec">
+          <div class="sec-lbl">🏷 カテゴリー</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">食事タイプ</div>
+          <div class="pills" id="mealPills">
+            <button class="pill meal" data-v="ランチ" onclick="onMeal(this)">🌞 ランチ</button>
+            <button class="pill meal" data-v="ディナー" onclick="onMeal(this)">🌙 ディナー</button>
+            <button class="pill meal" data-v="酒" onclick="onMeal(this)">🍶 お酒</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin:8px 0 4px">ジャンル</div>
+          <div class="pills" id="genrePills"></div>
+        </div>
+
+        <!-- RATING -->
+        <div class="sec">
+          <div class="sec-lbl">⭐ 評価（10段階）</div>
+          <div class="stars-wrap">
+            <div class="star-row" id="stars"></div>
+            <span class="star-val" id="sVal">—</span>
+          </div>
+          <div class="star-hint">左半分タップ＝ハーフ評価 ／ 右半分タップ＝フル評価</div>
+        </div>
+
+        <!-- MEMO -->
+        <div class="sec">
+          <div class="sec-lbl">📝 メモ</div>
+          <textarea class="memo-ta" id="memoTA" placeholder="感想・おすすめポイントなど…" rows="3"></textarea>
+          <button class="voice-btn" id="vBtn" onclick="toggleVoice()">🎙 音声入力</button>
+          <div id="voice-interim"></div>
+        </div>
+
+        <button class="sub-btn" id="subBtn" onclick="doSubmit()">✓ 記録する</button>
+      </div>
+    </section>
+
+    <!-- ── RANK ──────────────────────────────────────────────────── -->
+    <section id="tab-rank" class="tab">
+      <div class="rank-hd"><div class="rank-hd-t">🏆 Top 10 ランキング</div></div>
+      <div class="filters" id="filters">
+        <button class="fc on" onclick="setFlt('all',this)">すべて</button>
+        <button class="fc" onclick="setFlt('ランチ',this)">ランチ</button>
+        <button class="fc" onclick="setFlt('ディナー',this)">ディナー</button>
+        <button class="fc" onclick="setFlt('酒',this)">お酒</button>
+        <button class="fc" onclick="setFlt('和食',this)">和食</button>
+        <button class="fc" onclick="setFlt('洋食',this)">洋食</button>
+        <button class="fc" onclick="setFlt('中華',this)">中華</button>
+        <button class="fc" onclick="setFlt('麺類',this)">麺類</button>
+        <button class="fc" onclick="setFlt('日本酒',this)">日本酒</button>
+        <button class="fc" onclick="setFlt('ワイン',this)">ワイン</button>
+        <button class="fc" onclick="setFlt('焼酎',this)">焼酎</button>
+        <button class="fc" onclick="setFlt('ビール',this)">ビール</button>
+      </div>
+      <div class="rank-list" id="rankList">
+        <div class="empty"><div class="ei">🍽</div><p>まだ記録がありません</p></div>
+      </div>
+    </section>
+
+    <!-- ── SHARE ─────────────────────────────────────────────────── -->
+    <section id="tab-share" class="tab">
+      <div class="scroll-area">
+        <div class="sh-title">📤 共有 &amp; 統計</div>
+        <div class="stats-g">
+          <div class="stat-b"><div class="stat-n" id="s-tot">0</div><div class="stat-l">総記録数</div></div>
+          <div class="stat-b"><div class="stat-n" id="s-avg">—</div><div class="stat-l">平均評価</div></div>
+          <div class="stat-b"><div class="stat-n" id="s-lun">0</div><div class="stat-l">ランチ</div></div>
+          <div class="stat-b"><div class="stat-n" id="s-din">0</div><div class="stat-l">ディナー</div></div>
+        </div>
+        <div class="sh-card">
+          <h3>🔗 共有オプション</h3>
+          <button class="sh-btn" onclick="cpJSON()">📋 データをコピー（JSON）</button>
+          <button class="sh-btn" onclick="cpText()">📝 ベスト5をテキストコピー</button>
+          <button class="sh-btn" onclick="doShare()">📤 シェア…</button>
+        </div>
+        <div class="sh-card">
+          <h3>⚙️ データ管理</h3>
+          <button class="sh-btn" onclick="doImport()">📥 JSONインポート</button>
+          <button class="sh-btn" onclick="changePIN()">🔑 PINを変更</button>
+          <button class="sh-btn red" onclick="clearAll()">🗑 全データを削除</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-map" class="tab"></section>
+  </div>
+</div>
+
+<nav id="bnav">
+  <button class="on" onclick="goTab('map')" id="nb-map"><span class="ni">🗺</span><span>マップ</span></button>
+  <button onclick="goTab('add')" id="nb-add"><span class="ni">➕</span><span>追加</span></button>
+  <button onclick="goTab('rank')" id="nb-rank"><span class="ni">🏆</span><span>ランキング</span></button>
+  <button onclick="goTab('share')" id="nb-share"><span class="ni">📤</span><span>共有</span></button>
+</nav>
+
+<!-- ══ MODAL ════════════════════════════════════════════════════════════ -->
+<div id="modal" onclick="bgClose(event)">
+  <div id="msheet">
+    <div class="mhandle"></div>
+    <div class="mcont" id="mcont"></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<!-- ══ SCRIPTS ══════════════════════════════════════════════════════════ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+
+/* ── CONFIG ──────────────────────────────────────────────────────────── */
+const HOME_LAT=35.6888, HOME_LNG=139.7812, HOME_ZOOM=15;
+const GENRES={
+  'ランチ':  ['和食','洋食','中華','麺類','カフェ','その他'],
+  'ディナー': ['和食','洋食','中華','麺類','焼肉','その他'],
+  '酒':     ['日本酒','ワイン','焼酎','ビール','ホッピー','ウイスキー']
+};
+const EMO  ={'ランチ':'🌞','ディナー':'🌙','酒':'🍶'};
+const MCOL ={'ランチ':'#d4732a','ディナー':'#0e1c2b','酒':'#c49030'};
+const MAX_PHOTOS=4;
+const AMENITY_EMOJI={
+  restaurant:'🍽',cafe:'☕',bar:'🍺',pub:'🍺',fast_food:'🍔',
+  izakaya_pub:'🍶',biergarten:'🍺',ice_cream:'🍦',
+  bakery:'🥐',convenience:'🏪',food_court:'🍜',ramen:'🍜',
+  sushi:'🍣',yakitori:'🍗',tonkatsu:'🥩',tempura:'🍤'
+};
+
+/* ── STATE ───────────────────────────────────────────────────────────── */
+let entries=[], curLat=null, curLng=null, curAddr='';
+let curPhotos=[null,null,null,null];
+let curMeal=null, curGenre=null, curRating=0, curShop='';
+let theMap=null, theMarkers=[];
+let pickerMap=null, pickerMarker=null, pickerInit=false;
+let recog=null, isRec=false, rankFilter='all';
+let editingId=null;
+let pinBuffer=[], pinSetMode=false;
+
+/* ── STORAGE ─────────────────────────────────────────────────────────── */
+const store={
+  async get(k){try{const r=await window.storage.get(k);return r?r.value:null}catch{return localStorage.getItem(k)}},
+  async set(k,v){try{await window.storage.set(k,v)}catch{try{localStorage.setItem(k,v)}catch{}}},
+  async del(k){try{await window.storage.delete(k)}catch{try{localStorage.removeItem(k)}catch{}}}
+};
+const lsGet=k=>{ try{return localStorage.getItem(k)}catch{return null} };
+const lsSet=(k,v)=>{ try{localStorage.setItem(k,v)}catch{} };
+
+/* ══════════════════════════════════════════════════════════════════════
+   LOGIN / PIN
+══════════════════════════════════════════════════════════════════════ */
+function initLogin(){
+  const grid=document.getElementById('pinGrid');
+  [1,2,3,4,5,6,7,8,9,'',0,'⌫'].forEach(k=>{
+    const btn=document.createElement('button');
+    btn.className='pin-key'+(k==='⌫'?' del':'');
+    btn.textContent=k;
+    if(k===''){btn.style.visibility='hidden';}
+    else btn.onclick=()=>pinPress(k);
+    grid.appendChild(btn);
+  });
+  const saved=lsGet('fm_pin');
+  if(!saved){
+    pinSetMode=true;
+    document.getElementById('loginHint').textContent='初回設定：4桁のPINを入力してください';
+    document.getElementById('loginMsg').textContent='新しいPINを設定します';
+  } else {
+    document.getElementById('loginMsg').textContent='PINを入力してください';
+  }
+}
+
+let pinSetFirst='';
+function pinPress(k){
+  if(k==='⌫'){
+    pinBuffer=pinBuffer.slice(0,-1);
+  } else {
+    if(pinBuffer.length>=4) return;
+    pinBuffer.push(String(k));
+  }
+  // Update dots
+  for(let i=0;i<4;i++){
+    document.getElementById('d'+i).classList.toggle('filled',i<pinBuffer.length);
+  }
+  if(pinBuffer.length===4){
+    const entered=pinBuffer.join('');
+    pinBuffer=[];
+    setTimeout(()=>{
+      for(let i=0;i<4;i++) document.getElementById('d'+i).classList.remove('filled');
+    },200);
+
+    if(pinSetMode){
+      if(!pinSetFirst){
+        pinSetFirst=entered;
+        document.getElementById('loginMsg').textContent='もう一度入力して確認';
+        return;
+      }
+      if(pinSetFirst===entered){
+        lsSet('fm_pin',entered);
+        document.getElementById('loginMsg').textContent='✅ PIN設定完了';
+        document.getElementById('loginMsg').className='login-msg ok';
+        setTimeout(()=>unlockApp(),600);
+      } else {
+        pinSetFirst='';
+        const m=document.getElementById('loginMsg');
+        m.textContent='一致しません。最初からやり直してください';
+        m.className='login-msg err';
+        setTimeout(()=>{m.textContent='新しいPINを入力';m.className='login-msg'},1500);
+      }
+    } else {
+      if(entered===lsGet('fm_pin')){
+        document.getElementById('loginMsg').className='login-msg ok';
+        document.getElementById('loginMsg').textContent='✅';
+        setTimeout(()=>unlockApp(),400);
+      } else {
+        const m=document.getElementById('loginMsg');
+        m.textContent='PINが違います';m.className='login-msg err';
+        setTimeout(()=>{m.textContent='PINを入力してください';m.className='login-msg'},1500);
+      }
+    }
+  }
+}
+
+async function unlockApp(){
+  document.getElementById('loginScreen').classList.add('hidden');
+  await bootApp();
+}
+
+function changePIN(){
+  lsSet('fm_pin','');
+  pinSetMode=true; pinSetFirst=''; pinBuffer=[];
+  document.getElementById('loginHint').textContent='';
+  document.getElementById('loginMsg').textContent='新しいPINを入力';
+  document.getElementById('loginMsg').className='login-msg';
+  for(let i=0;i<4;i++) document.getElementById('d'+i).classList.remove('filled');
+  document.getElementById('loginScreen').classList.remove('hidden');
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   BOOT
+══════════════════════════════════════════════════════════════════════ */
+window.addEventListener('load',()=>{
+  initLogin();
+});
+
+async function bootApp(){
+  initMainMap();
+  buildPhotoGrid();
+  buildStars();
+  await loadAll();
+  setNow();
+  updStats();
+  renderRank();
+  applyLayout();
+}
+
+function setNow(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  document.getElementById('dateV').textContent=
+    `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   MAIN MAP
+══════════════════════════════════════════════════════════════════════ */
+function initMainMap(){
+  theMap=L.map('map',{zoomControl:false}).setView([HOME_LAT,HOME_LNG],HOME_ZOOM);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19
+  }).addTo(theMap);
+  L.control.zoom({position:'bottomleft'}).addTo(theMap);
+  const homeIcon=L.divIcon({
+    html:`<div style="width:28px;height:28px;background:#0e1c2b;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.3);border:2px solid #c49030">🏠</div>`,
+    className:'',iconSize:[28,28],iconAnchor:[14,14]
+  });
+  L.marker([HOME_LAT,HOME_LNG],{icon:homeIcon}).addTo(theMap)
+    .bindPopup('<b>富沢町スクエア</b><br>東京都中央区日本橋富沢町10-18');
+}
+
+function mkIcon(e){
+  const em=EMO[e.meal_type]||'🍽',c=MCOL[e.meal_type]||'#666';
+  return L.divIcon({
+    html:`<div style="width:34px;height:34px;background:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 2px 8px rgba(0,0,0,.22);border:2.5px solid ${c}">${em}</div>`,
+    className:'',iconSize:[34,34],iconAnchor:[17,17]
+  });
+}
+function addMarker(e){
+  if(!e.lat||!e.lng)return;
+  const m=L.marker([e.lat,e.lng],{icon:mkIcon(e)}).addTo(theMap);
+  m.on('click',()=>showModal(e));
+  theMarkers.push(m);
+}
+function redrawMarkers(){
+  theMarkers.forEach(m=>theMap.removeLayer(m));
+  theMarkers=[];
+  entries.forEach(e=>addMarker(e));
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   PICKER MAP (inside form)
+══════════════════════════════════════════════════════════════════════ */
+function ensurePickerMap(){
+  if(pickerInit) return;
+  pickerInit=true;
+  const lat=curLat||HOME_LAT, lng=curLng||HOME_LNG;
+  pickerMap=L.map('pickerMap',{zoomControl:true,attributionControl:false})
+    .setView([lat,lng],16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(pickerMap);
+
+  const pinIcon=L.divIcon({
+    html:`<div style="width:30px;height:30px;background:var(--amber,#d4732a);border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3)"></div>`,
+    className:'',iconSize:[30,30],iconAnchor:[15,30]
+  });
+  pickerMarker=L.marker([lat,lng],{draggable:true,icon:pinIcon}).addTo(pickerMap);
+  pickerMarker.on('dragend',()=>onPickerMove(pickerMarker.getLatLng()));
+  pickerMap.on('click',e=>{ pickerMarker.setLatLng(e.latlng); onPickerMove(e.latlng); });
+
+  // If already have a location, set it
+  if(curLat){
+    pickerMap.setView([curLat,curLng],16);
+    pickerMarker.setLatLng([curLat,curLng]);
+    setLocSrc('gps','📍 設定済み');
+    document.getElementById('addrV').textContent=curAddr||`${curLat.toFixed(4)},${curLng.toFixed(4)}`;
+  }
+}
+
+async function onPickerMove(latlng){
+  curLat=latlng.lat; curLng=latlng.lng;
+  setLocSrc('manual','🖐 地図から選択');
+  document.getElementById('addrV').textContent='住所を取得中…';
+  await reverseGeocode(curLat,curLng);
+  // refresh nearby if shop section visible
+  if(curLat) autoNearby();
+}
+
+async function centerToGPS(){
+  const btn=document.getElementById('gpsBtn');
+  btn.disabled=true; btn.innerHTML='<span class="spin"></span>';
+  if(!navigator.geolocation){toast('位置情報非対応');btn.disabled=false;btn.textContent='📍 現在地';return}
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const la=pos.coords.latitude,lo=pos.coords.longitude;
+    curLat=la;curLng=lo;
+    ensurePickerMap();
+    pickerMap.setView([la,lo],17);
+    pickerMarker.setLatLng([la,lo]);
+    setLocSrc('gps','📍 現在地から取得');
+    document.getElementById('addrV').textContent='住所を取得中…';
+    await reverseGeocode(la,lo);
+    autoNearby();
+    btn.disabled=false;btn.innerHTML='📍 現在地';
+  },()=>{toast('位置情報の取得に失敗');btn.disabled=false;btn.innerHTML='📍 現在地'},
+  {enableHighAccuracy:true,timeout:10000});
+}
+
+function centerToHome(){
+  ensurePickerMap();
+  pickerMap.setView([HOME_LAT,HOME_LNG],16);
+  pickerMarker.setLatLng([HOME_LAT,HOME_LNG]);
+  curLat=HOME_LAT;curLng=HOME_LNG;
+  setLocSrc('manual','🏠 富沢町基点');
+  reverseGeocode(HOME_LAT,HOME_LNG);
+  autoNearby();
+}
+
+async function reverseGeocode(la,lo){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${la}&lon=${lo}&accept-language=ja`);
+    const d=await r.json();curAddr=fmtAddr(d.address);
+  }catch{curAddr=`${la.toFixed(5)},${lo.toFixed(5)}`}
+  document.getElementById('addrV').textContent=curAddr;
+}
+
+function fmtAddr(a){
+  if(!a)return'不明な住所';
+  const p=[];
+  if(a.state)p.push(a.state);
+  if(a.city||a.town||a.village)p.push(a.city||a.town||a.village);
+  if(a.suburb||a.neighbourhood)p.push(a.suburb||a.neighbourhood);
+  if(a.road)p.push(a.road);
+  return p.join(' ')||'不明な住所';
+}
+
+function setLocSrc(type,msg){
+  const el=document.getElementById('locSrc');
+  el.className=`loc-src ${type} on`;el.textContent=msg;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   NEARBY SHOPS (Overpass API)
+══════════════════════════════════════════════════════════════════════ */
+let nearbyDebounce=null;
+function autoNearby(){
+  clearTimeout(nearbyDebounce);
+  nearbyDebounce=setTimeout(()=>searchNearby(true),800);
+}
+
+async function searchNearby(auto=false){
+  if(!curLat){toast('先に場所を選択してください');return}
+  const btn=document.getElementById('nearbyBtn');
+  const list=document.getElementById('nearbyList');
+  btn.disabled=true;
+  if(!auto){btn.innerHTML='<span class="spin" style="border-top-color:#0e1c2b"></span> 検索中…'}
+  list.innerHTML='<div class="nearby-msg">検索中…</div>';
+  const q=`[out:json][timeout:8];(node["name"]["amenity"~"restaurant|cafe|bar|pub|fast_food|izakaya_pub|food_court|ice_cream|bakery|ramen"](around:250,${curLat},${curLng});node["name"]["shop"~"convenience|bakery|deli"](around:250,${curLat},${curLng}););out body 20;`;
+  try{
+    const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});
+    const d=await r.json();
+    const nodes=(d.elements||[]).filter(n=>n.tags&&n.tags.name);
+    if(!nodes.length){list.innerHTML='<div class="nearby-msg">近くのお店が見つかりませんでした</div>';return}
+    // Sort by distance
+    nodes.forEach(n=>{
+      const dlat=n.lat-curLat,dlng=n.lon-curLng;
+      n._dist=Math.round(Math.sqrt(dlat*dlat+dlng*dlng)*111000);
+    });
+    nodes.sort((a,b)=>a._dist-b._dist);
+    list.innerHTML='<div class="nearby-list">'+nodes.slice(0,10).map(n=>{
+      const amenity=n.tags.amenity||n.tags.shop||'';
+      const em=AMENITY_EMOJI[amenity]||'📍';
+      const cuisine=n.tags.cuisine?` (${n.tags.cuisine.replace(/_/g,' ')})` :'';
+      return`<div class="nearby-item" onclick="pickNearby('${n.tags.name.replace(/'/g,'\'')}')">
+        <span>${em}</span>
+        <span class="ni-name">${n.tags.name}</span>
+        <span class="ni-dist">${n._dist}m</span>
+        <span class="ni-type">${amenity}${cuisine}</span>
+      </div>`;
+    }).join('')+'</div>';
+  }catch{
+    list.innerHTML='<div class="nearby-msg">検索エラー（ネットワーク確認）</div>';
+  }
+  btn.disabled=false;btn.innerHTML='🔍 近くのお店を検索';
+}
+
+function pickNearby(name){
+  document.getElementById('shopNameInput').value=name;
+  curShop=name;
+  document.getElementById('nearbyList').innerHTML='';
+  toast(`🏪 「${name}」を選択しました`);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   PHOTO GRID + EXIF
+══════════════════════════════════════════════════════════════════════ */
+function buildPhotoGrid(){
+  const grid=document.getElementById('photoGrid');grid.innerHTML='';
+  for(let i=0;i<MAX_PHOTOS;i++){
+    const slot=document.createElement('div');
+    slot.className='pslot';slot.id=`pslot${i}`;
+    slot.innerHTML=`
+      <input type="file" accept="image/*" data-idx="${i}" onchange="onPhoto(event,${i})">
+      <div class="slot-hint"><div class="si">📷</div><p>写真${i+1}</p></div>
+      <img id="pimg${i}" alt="">
+      <button class="rm-btn" onclick="rmPhoto(event,${i})">✕</button>
+      <div class="exif-badge" id="exifbadge${i}"></div>
+      <div class="scan-overlay"><span class="spin"></span><span style="font-size:10px">EXIF解析</span></div>
+    `;
+    grid.appendChild(slot);
+  }
+}
+
+function onPhoto(ev,idx){
+  const f=ev.target.files[0];if(!f)return;
+  const slot=document.getElementById(`pslot${idx}`);
+  slot.classList.add('scanning');
+  const fr=new FileReader();
+  fr.onload=e=>{
+    const img=new Image();
+    img.onload=()=>{
+      const cv=document.createElement('canvas');
+      const MAX=800;let w=img.width,h=img.height;
+      if(w>h&&w>MAX){h=h*MAX/w;w=MAX}else if(h>MAX){w=w*MAX/h;h=MAX}
+      cv.width=w;cv.height=h;
+      cv.getContext('2d').drawImage(img,0,0,w,h);
+      curPhotos[idx]=cv.toDataURL('image/jpeg',.75);
+      document.getElementById(`pimg${idx}`).src=curPhotos[idx];
+      slot.classList.add('has');
+    };
+    img.src=e.target.result;
+  };
+  fr.readAsDataURL(f);
+  extractExif(f,idx);
+}
+
+async function extractExif(file,idx){
+  const slot=document.getElementById(`pslot${idx}`);
+  const badge=document.getElementById(`exifbadge${idx}`);
+  try{
+    if(typeof exifr==='undefined'){slot.classList.remove('scanning');return}
+
+    // ① GPS
+    let exifLat=null,exifLng=null;
+    try{
+      const gps=await exifr.gps(file);
+      if(gps&&gps.latitude!=null&&gps.longitude!=null){
+        exifLat=gps.latitude;exifLng=gps.longitude;
+      }
+    }catch{}
+
+    // ② Date
+    let exifDate=null;
+    try{
+      const dat=await exifr.parse(file,{pick:['DateTimeOriginal','CreateDate','DateTime']});
+      const raw=dat&&(dat.DateTimeOriginal||dat.CreateDate||dat.DateTime);
+      if(raw){
+        const d=raw instanceof Date?raw:new Date(String(raw).replace(/^(\d{4}):(\d{2}):(\d{2})/,'$1-$2-$3'));
+        if(!isNaN(d)){
+          const p=n=>String(n).padStart(2,'0');
+          exifDate=`${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+        }
+      }
+    }catch{}
+
+    slot.classList.remove('scanning');
+
+    // Show badge
+    if(exifLat||exifDate){
+      const parts=[];
+      if(exifDate)parts.push(exifDate);
+      if(exifLat)parts.push(`GPS ✓`);
+      badge.textContent=parts.join('\n');
+      slot.classList.add('has-exif');
+    }
+
+    // Apply date if not set yet
+    if(exifDate){
+      const dv=document.getElementById('dateV').textContent;
+      if(!dv||dv==='—')document.getElementById('dateV').textContent=exifDate;
+    }
+
+    // Apply GPS
+    if(exifLat){
+      const alreadyHas=curLat!==null;
+      if(alreadyHas&&idx>0){
+        const dist=Math.sqrt(Math.pow(exifLat-curLat,2)+Math.pow(exifLng-curLng,2));
+        if(dist>0.001&&!confirm(`写真${idx+1}のGPS位置で現在の位置情報を上書きしますか？`))return;
+      }
+      curLat=exifLat;curLng=exifLng;
+      ensurePickerMap();
+      pickerMap.setView([exifLat,exifLng],17);
+      pickerMarker.setLatLng([exifLat,exifLng]);
+      setLocSrc('photo',`📷 写真${idx+1}のGPSから取得`);
+      document.getElementById('addrV').textContent='住所を取得中…';
+      await reverseGeocode(exifLat,exifLng);
+      if(exifDate)document.getElementById('dateV').textContent=exifDate;
+      toast(`📍 写真${idx+1}のGPS情報から位置を設定しました`);
+      autoNearby();
+    }
+  }catch(e){
+    slot.classList.remove('scanning');
+    console.warn('EXIF error',e);
+  }
+}
+
+function rmPhoto(ev,idx){
+  ev.stopPropagation();
+  curPhotos[idx]=null;
+  document.getElementById(`pimg${idx}`).src='';
+  const slot=document.getElementById(`pslot${idx}`);
+  slot.classList.remove('has','has-exif','scanning');
+  document.getElementById(`exifbadge${idx}`).textContent='';
+  slot.querySelector('input').value='';
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   CATEGORY
+══════════════════════════════════════════════════════════════════════ */
+function onMeal(btn){
+  curMeal=btn.dataset.v;curGenre=null;
+  document.querySelectorAll('#mealPills .pill').forEach(p=>p.classList.toggle('on',p===btn));
+  document.getElementById('genrePills').innerHTML=(GENRES[curMeal]||[]).map(g=>
+    `<button class="pill" data-v="${g}" onclick="onGenre(this)">${g}</button>`
+  ).join('');
+}
+function onGenre(btn){
+  curGenre=btn.dataset.v;
+  document.querySelectorAll('#genrePills .pill').forEach(p=>p.classList.toggle('on',p===btn));
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   STARS
+══════════════════════════════════════════════════════════════════════ */
+function buildStars(){
+  const c=document.getElementById('stars');c.innerHTML='';
+  for(let i=1;i<=5;i++){
+    const s=document.createElement('span');
+    s.className='star';s.textContent='★';s.dataset.i=i;
+    const pick=ev=>{
+      ev.preventDefault();
+      const r=s.getBoundingClientRect();
+      const cx=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+      curRating=cx<r.width/2?i-.5:i;renderStars();
+    };
+    s.onmousedown=pick;s.ontouchstart=pick;
+    c.appendChild(s);
+  }
+}
+function renderStars(){
+  document.querySelectorAll('.star').forEach((s,idx)=>{
+    const v=idx+1;
+    if(curRating>=v){s.style.color='#c49030';s.style.background='none';s.style.webkitBackgroundClip='unset';s.style.webkitTextFillColor='unset';}
+    else if(curRating>=v-.5){s.style.background='linear-gradient(90deg,#c49030 50%,#d0c8bc 50%)';s.style.webkitBackgroundClip='text';s.style.webkitTextFillColor='transparent';}
+    else{s.style.color='#d0c8bc';s.style.background='none';s.style.webkitBackgroundClip='unset';s.style.webkitTextFillColor='unset';}
+  });
+  document.getElementById('sVal').textContent=curRating>0?curRating.toFixed(1):'—';
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   VOICE
+══════════════════════════════════════════════════════════════════════ */
+function toggleVoice(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('音声入力非対応ブラウザです（Chrome推奨）');return}
+  if(location.protocol==='file:'){toast('音声入力はHTTPS環境が必要です（GitHub Pages等）');return}
+  if(isRec){recog?.stop();return}
+  recog=new SR();
+  recog.lang='ja-JP';recog.continuous=true;recog.interimResults=true;
+  const vBtn=document.getElementById('vBtn'),interim=document.getElementById('voice-interim');
+  recog.onstart=()=>{isRec=true;vBtn.className='voice-btn rec';vBtn.textContent='🔴 録音中… タップで停止';vBtn.style.animation='recpulse 1s infinite';interim.textContent='🎙 話してください…'};
+  recog.onresult=ev=>{
+    let fin='',int='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const t=ev.results[i][0].transcript;
+      if(ev.results[i].isFinal)fin+=t;else int+=t;
+    }
+    if(fin){const ta=document.getElementById('memoTA');ta.value+=(ta.value?' ':'')+fin;interim.textContent='';}
+    if(int)interim.textContent='…'+int;
+  };
+  recog.onerror=ev=>{
+    isRec=false;vBtn.className='voice-btn';vBtn.textContent='🎙 音声入力';vBtn.style.animation='';interim.textContent='';
+    const msgs={'not-allowed':'マイクを許可してください','no-speech':'音声が検出されませんでした','network':'ネットワークエラー','audio-capture':'マイクが見つかりません'};
+    toast(msgs[ev.error]||`音声エラー: ${ev.error}`);
+  };
+  recog.onend=()=>{isRec=false;vBtn.className='voice-btn';vBtn.textContent='🎙 音声入力';vBtn.style.animation='';interim.textContent=''};
+  recog.start();
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   LOAD / SAVE
+══════════════════════════════════════════════════════════════════════ */
+async function loadAll(){
+  const raw=await store.get('fm_entries');
+  if(!raw)return;
+  entries=JSON.parse(raw);
+  for(const e of entries){
+    e.photos=[];
+    for(let i=0;i<(e.photoCount||0);i++){
+      const p=await store.get(`fm_p_${e.id}_${i}`);
+      if(p)e.photos.push(p);
+    }
+  }
+  redrawMarkers();
+  document.getElementById('hdr-count').textContent=entries.length+'件';
+}
+async function saveAll(){
+  const clean=entries.map(({photos,...r})=>r);
+  await store.set('fm_entries',JSON.stringify(clean));
+  document.getElementById('hdr-count').textContent=entries.length+'件';
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   SUBMIT / EDIT
+══════════════════════════════════════════════════════════════════════ */
+async function doSubmit(){
+  if(!curMeal){toast('食事タイプを選んでください');return}
+  if(!curGenre){toast('ジャンルを選んでください');return}
+  if(!curRating){toast('評価を入れてください');return}
+  const photos=curPhotos.filter(Boolean);
+  const btn=document.getElementById('subBtn');
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+
+  const shop=document.getElementById('shopNameInput').value.trim();
+  const dv=document.getElementById('dateV').textContent;
+
+  if(editingId!==null){
+    const idx=entries.findIndex(e=>e.id===editingId);
+    if(idx!==-1){
+      const old=entries[idx];
+      for(let i=0;i<(old.photoCount||0);i++)await store.del(`fm_p_${old.id}_${i}`);
+      for(let i=0;i<photos.length;i++)await store.set(`fm_p_${old.id}_${i}`,photos[i]);
+      entries[idx]={...old,
+        shop,lat:curLat,lng:curLng,address:curAddr||old.address,
+        meal_type:curMeal,genre:curGenre,rating:curRating,
+        memo:document.getElementById('memoTA').value.trim(),
+        photoCount:photos.length,photos,
+        date:(dv&&dv!=='—')?dv:old.date
+      };
+    }
+    await saveAll();redrawMarkers();updStats();renderRank();
+    toast('✅ 更新しました！');
+    cancelEdit();
+    if(isDesktop())dTab('rank',document.querySelectorAll('#dtabs button')[1]);
+    else goTab('map');
+  } else {
+    const now=new Date(),p=n=>String(n).padStart(2,'0');
+    const id=now.getTime();
+    const dateStr=(dv&&dv!=='—')?dv:
+      `${now.getFullYear()}/${p(now.getMonth()+1)}/${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    const entry={
+      id,date:dateStr,shop,
+      lat:curLat,lng:curLng,address:curAddr||'住所未設定',
+      meal_type:curMeal,genre:curGenre,rating:curRating,
+      memo:document.getElementById('memoTA').value.trim(),
+      photoCount:photos.length,photos
+    };
+    for(let i=0;i<photos.length;i++)await store.set(`fm_p_${id}_${i}`,photos[i]);
+    entries.unshift(entry);
+    await saveAll();addMarker(entry);updStats();
+    toast('✅ 記録しました！');
+    resetForm();
+    if(isDesktop()){dTab('rank',document.querySelectorAll('#dtabs button')[1]);renderRank();}
+    else goTab('map');
+    if(entry.lat&&entry.lng)theMap.setView([entry.lat,entry.lng],16);
+  }
+  btn.disabled=false;btn.innerHTML=editingId!==null?'✓ 更新する':'✓ 記録する';
+}
+
+function resetForm(){
+  curPhotos=[null,null,null,null];
+  curMeal=null;curGenre=null;curRating=0;curShop='';
+  curLat=null;curLng=null;curAddr='';
+  buildPhotoGrid();
+  document.getElementById('addrV').textContent='地図のピンを移動してください';
+  document.getElementById('shopNameInput').value='';
+  document.getElementById('nearbyList').innerHTML='';
+  document.getElementById('memoTA').value='';
+  document.querySelectorAll('.pill.on').forEach(p=>p.classList.remove('on'));
+  document.getElementById('genrePills').innerHTML='';
+  const src=document.getElementById('locSrc');src.className='loc-src';src.textContent='';
+  renderStars();setNow();
+  // Reset picker map to home
+  if(pickerMap){
+    pickerMap.setView([HOME_LAT,HOME_LNG],15);
+    pickerMarker.setLatLng([HOME_LAT,HOME_LNG]);
+  }
+}
+
+function startEdit(id){
+  const e=entries.find(x=>x.id===id);if(!e)return;
+  document.getElementById('modal').classList.remove('on');
+  if(isDesktop())dTab('add',document.querySelectorAll('#dtabs button')[0]);
+  else goTab('add');
+  editingId=id;
+  document.getElementById('edit-banner').classList.add('on');
+  document.getElementById('subBtn').textContent='✓ 更新する';
+  // Date
+  document.getElementById('dateV').textContent=e.date;
+  // Location
+  curLat=e.lat;curLng=e.lng;curAddr=e.address;
+  document.getElementById('addrV').textContent=e.address;
+  ensurePickerMap();
+  if(e.lat){
+    pickerMap.setView([e.lat,e.lng],16);
+    pickerMarker.setLatLng([e.lat,e.lng]);
+    setLocSrc('gps','📍 登録済みの位置情報');
+  }
+  // Shop
+  document.getElementById('shopNameInput').value=e.shop||'';
+  // Photos
+  buildPhotoGrid();curPhotos=[null,null,null,null];
+  (e.photos||[]).forEach((p,i)=>{
+    if(i>=MAX_PHOTOS)return;
+    curPhotos[i]=p;
+    document.getElementById(`pimg${i}`).src=p;
+    document.getElementById(`pslot${i}`).classList.add('has');
+  });
+  // Meal
+  curMeal=e.meal_type;
+  document.querySelectorAll('#mealPills .pill').forEach(b=>b.classList.toggle('on',b.dataset.v===e.meal_type));
+  document.getElementById('genrePills').innerHTML=(GENRES[curMeal]||[]).map(g=>
+    `<button class="pill${g===e.genre?' on':''}" data-v="${g}" onclick="onGenre(this)">${g}</button>`
+  ).join('');
+  curGenre=e.genre;
+  curRating=e.rating;renderStars();
+  document.getElementById('memoTA').value=e.memo||'';
+  document.querySelector('#tab-add .scroll-area')?.scrollTo(0,0);
+  toast('✏️ 編集モードで開きました');
+}
+
+function cancelEdit(){
+  editingId=null;
+  document.getElementById('edit-banner').classList.remove('on');
+  document.getElementById('subBtn').textContent='✓ 記録する';
+  resetForm();
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   RANKING
+══════════════════════════════════════════════════════════════════════ */
+function setFlt(f,el){
+  rankFilter=f;
+  document.querySelectorAll('.fc').forEach(c=>c.classList.remove('on'));
+  el.classList.add('on');renderRank();
+}
+function renderRank(){
+  const list=document.getElementById('rankList');
+  let rows=rankFilter==='all'?entries:entries.filter(e=>e.meal_type===rankFilter||e.genre===rankFilter);
+  const top=[...rows].sort((a,b)=>b.rating-a.rating).slice(0,10);
+  if(!top.length){list.innerHTML='<div class="empty"><div class="ei">🍽</div><p>まだ記録がありません<br>追加してみましょう！</p></div>';return}
+  const stStr=r=>'★'.repeat(Math.floor(r))+(r%1?'½':'');
+  list.innerHTML=top.map((e,i)=>{
+    const ph=e.photos&&e.photos[0]?`<div class="rp"><img src="${e.photos[0]}" alt=""></div>`:`<div class="rp">${EMO[e.meal_type]||'🍽'}</div>`;
+    const addr=(e.address||'').length>16?e.address.slice(0,16)+'…':e.address;
+    const shopLabel=e.shop?`<div class="ri-name">${e.shop}</div>`:'';
+    return`<div class="ri" onclick="showModal(entries.find(x=>x.id===${e.id}))">
+      <div class="rn">${i+1}</div>${ph}
+      <div class="ri-info">
+        ${shopLabel}
+        <div class="ri-sub">${e.genre}（${e.meal_type}）</div>
+        <div class="ri-meta">${e.date} · ${addr}</div>
+        <div class="ri-stars">${stStr(e.rating)} <strong style="color:var(--amber)">${e.rating.toFixed(1)}</strong></div>
+      </div></div>`;
+  }).join('');
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   MODAL
+══════════════════════════════════════════════════════════════════════ */
+function showModal(e){
+  if(!e)return;
+  const stH=r=>{let h='';for(let i=1;i<=5;i++)h+=r>=i?'★':r>=i-.5?'✦':'☆';return h};
+  let photoHtml='';
+  if(e.photos&&e.photos.length){
+    const n=e.photos.length;
+    photoHtml=`<div class="m-gallery n${n}">${e.photos.map(p=>`<img src="${p}" alt="">`).join('')}</div>`;
+  } else {
+    photoHtml=`<div class="m-no-photo">${EMO[e.meal_type]||'🍽'}</div>`;
+  }
+  document.getElementById('mcont').innerHTML=`
+    ${photoHtml}
+    ${e.shop?`<div class="mshop">🏪 ${e.shop}</div>`:''}
+    <div class="mbadges">
+      <span class="badge m">${EMO[e.meal_type]||''} ${e.meal_type}</span>
+      <span class="badge g">${e.genre}</span>
+      ${e.photos&&e.photos.length>1?`<span class="badge">📷 ${e.photos.length}枚</span>`:''}
+    </div>
+    <div class="mstars">${stH(e.rating)} <span style="font-size:14px;font-weight:700;color:var(--amber)">${e.rating.toFixed(1)}</span></div>
+    <div class="mrow">📅 ${e.date}</div>
+    <div class="mrow">📍 ${e.address}</div>
+    ${e.memo?`<div class="mmemo">💬 ${e.memo}</div>`:''}
+    <button class="edit-btn" onclick="startEdit(${e.id})">✏️ この記録を編集</button>
+    <button class="del-btn" onclick="delEntry(${e.id})">🗑 この記録を削除</button>
+  `;
+  document.getElementById('modal').classList.add('on');
+}
+function bgClose(ev){if(ev.target===document.getElementById('modal'))document.getElementById('modal').classList.remove('on')}
+async function delEntry(id){
+  if(!confirm('この記録を削除しますか？'))return;
+  const e=entries.find(x=>x.id===id);
+  if(e)for(let i=0;i<(e.photoCount||0);i++)await store.del(`fm_p_${id}_${i}`);
+  entries=entries.filter(e=>e.id!==id);
+  await saveAll();redrawMarkers();updStats();renderRank();
+  document.getElementById('modal').classList.remove('on');
+  toast('削除しました');
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   STATS / SHARE
+══════════════════════════════════════════════════════════════════════ */
+function updStats(){
+  document.getElementById('s-tot').textContent=entries.length;
+  if(entries.length){const avg=entries.reduce((s,e)=>s+e.rating,0)/entries.length;document.getElementById('s-avg').textContent=avg.toFixed(1);}
+  else document.getElementById('s-avg').textContent='—';
+  document.getElementById('s-lun').textContent=entries.filter(e=>e.meal_type==='ランチ').length;
+  document.getElementById('s-din').textContent=entries.filter(e=>e.meal_type==='ディナー').length;
+}
+async function cpJSON(){
+  const d=entries.map(({photos,...r})=>r);
+  await navigator.clipboard.writeText(JSON.stringify(d,null,2)).catch(()=>{});
+  toast('📋 JSONをコピーしました');
+}
+async function cpText(){
+  if(!entries.length){toast('記録がありません');return}
+  const top=[...entries].sort((a,b)=>b.rating-a.rating).slice(0,5);
+  const txt='🍽 食マップ ベスト5\n\n'+top.map((e,i)=>
+    `${i+1}. ${e.shop?e.shop+' / ':''}${e.genre}（${e.meal_type}） ★${e.rating.toFixed(1)}\n   📍${e.address}\n   ${e.date}`
+  ).join('\n\n');
+  await navigator.clipboard.writeText(txt).catch(()=>{});
+  toast('📝 テキストをコピーしました');
+}
+async function doShare(){
+  if(!navigator.share){toast('Web Share非対応ブラウザ');return}
+  const top=[...entries].sort((a,b)=>b.rating-a.rating).slice(0,3);
+  try{await navigator.share({title:'食マップ',text:'🍽 食マップのお気に入り\n'+top.map(e=>`${e.shop||e.genre} ★${e.rating.toFixed(1)} @ ${e.address}`).join('\n')});}catch{}
+}
+async function doImport(){
+  const t=prompt('インポートするJSONデータを貼り付けてください:');if(!t)return;
+  try{
+    const d=JSON.parse(t);if(!Array.isArray(d))throw new Error();
+    if(!confirm(`${d.length}件をインポートします（追加）。よろしいですか？`))return;
+    d.forEach(e=>{if(!e.photos)e.photos=[]});
+    entries=[...entries,...d];
+    await saveAll();redrawMarkers();updStats();renderRank();
+    toast(`✅ ${d.length}件インポート`);
+  }catch{toast('無効なデータ形式')}
+}
+async function clearAll(){
+  if(!confirm('全データを削除します。元に戻せません。'))return;
+  for(const e of entries)for(let i=0;i<(e.photoCount||0);i++)await store.del(`fm_p_${e.id}_${i}`);
+  entries=[];await saveAll();redrawMarkers();updStats();renderRank();
+  toast('削除しました');
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   NAV / LAYOUT
+══════════════════════════════════════════════════════════════════════ */
+function goTab(t){
+  const mapPane=document.getElementById('map-pane'),panel=document.getElementById('panel');
+  if(t==='map'){mapPane.style.display='block';panel.style.display='none';}
+  else{
+    mapPane.style.display='none';panel.style.display='flex';
+    document.querySelectorAll('.tab').forEach(s=>s.classList.remove('on'));
+    document.getElementById('tab-'+t).classList.add('on');
+    if(t==='rank')renderRank();
+    if(t==='share')updStats();
+    if(t==='add'){
+      setTimeout(()=>{
+        ensurePickerMap();
+        pickerMap?.invalidateSize();
+      },100);
+    }
+  }
+  document.querySelectorAll('#bnav button').forEach(b=>b.classList.remove('on'));
+  document.getElementById('nb-'+t).classList.add('on');
+}
+
+function dTab(t,btn){
+  document.querySelectorAll('.tab').forEach(s=>s.classList.remove('on'));
+  document.getElementById('tab-'+t).classList.add('on');
+  document.querySelectorAll('#dtabs button').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  if(t==='rank')renderRank();
+  if(t==='share')updStats();
+  if(t==='add'){
+    setTimeout(()=>{
+      ensurePickerMap();
+      pickerMap?.invalidateSize();
+    },100);
+  }
+  setTimeout(()=>theMap?.invalidateSize(),80);
+}
+
+const isDesktop=()=>window.innerWidth>=768;
+
+function applyLayout(){
+  const mapPane=document.getElementById('map-pane'),panel=document.getElementById('panel');
+  if(isDesktop()){
+    mapPane.style.display='block';panel.style.display='flex';
+    setTimeout(()=>{theMap?.invalidateSize();pickerMap?.invalidateSize();},80);
+  } else {
+    if(!mapPane.style.display&&!panel.style.display){
+      mapPane.style.display='block';panel.style.display='none';
+      document.getElementById('nb-map').classList.add('on');
+    }
+  }
+}
+
+// Only react to width changes (not keyboard popup)
+let _lastW=window.innerWidth;
+window.addEventListener('resize',()=>{
+  const w=window.innerWidth;
+  if(w!==_lastW){_lastW=w;applyLayout();}
+  theMap?.invalidateSize();
+});
+
+/* ── TOAST ─────────────────────────────────────────────────────────── */
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('on');
+  setTimeout(()=>el.classList.remove('on'),2500);
+}
+</script>
+</body>
+</html>
